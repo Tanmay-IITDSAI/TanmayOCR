@@ -1,0 +1,208 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="author" content="Tanmay Kumar Shrivastava">
+<title>E-HAR · Answer script transcription · Tanmay Kumar Shrivastava</title>
+<style>
+  :root { --border: #d8dde3; --muted: #667085; --accent: #1f6feb; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.5 system-ui, sans-serif; color: #1d2939; background: #f6f7f9; }
+  header, footer { background: #fff; border-bottom: 1px solid var(--border); padding: 14px 24px; }
+  footer { border-top: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+  header h1 { font-size: 19px; margin: 0; }
+  main { max-width: 1500px; margin: 0 auto; padding: 20px 24px; }
+  #drop { display: block; border: 2px dashed var(--border); border-radius: 10px; background: #fff; padding: 22px; text-align: center; cursor: pointer; }
+  #drop.over { border-color: var(--accent); background: #eef4ff; }
+  .chips { margin: 12px 0; display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { border: 1px solid var(--border); background: #fff; border-radius: 16px; padding: 4px 12px; cursor: pointer; font-size: 13px; }
+  .chip.active { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+  .chip.err { color: #b42318; }
+  #status { margin: 8px 0; min-height: 1.5em; }
+  progress { width: 260px; vertical-align: middle; }
+  .btn { display: inline-block; background: var(--accent); color: #fff; padding: 6px 14px; border-radius: 6px; text-decoration: none; margin: 4px 8px 4px 0; }
+  .links a { margin-right: 12px; }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin: 16px 0; }
+  .page img { width: 100%; border: 1px solid var(--border); cursor: zoom-in; }
+  .page h3 { grid-column: 1 / -1; font-size: 14px; margin: 0; color: var(--muted); }
+  .text { font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
+  .text p { margin: 0 0 6px; }
+  .text del, .text s { color: #b42318; }
+  .text sup { color: #175cd3; }
+  .text table { border-collapse: collapse; } .text td, .text th { border: 1px solid var(--border); padding: 2px 6px; }
+  .note { font-size: 13px; color: var(--muted); }
+  #zoom { position: fixed; inset: 0; background: rgba(0,0,0,.85); display: none; overflow: auto; cursor: zoom-out; }
+  #zoom img { display: block; margin: auto; width: 160%; max-width: none; }
+  .warn { grid-column: 1 / -1; margin: 0; color: #b54708; background: #fffaeb; border: 1px solid #fedf89; border-radius: 6px; padding: 4px 8px; font-size: 13px; }
+  .chip.warned { border-color: #fedf89; background: #fffaeb; }
+  @media (max-width: 900px) { .page { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>E-HAR · Handwritten answer-script transcription</h1>
+  <div class="note">Prepared by <b>Tanmay Kumar Shrivastava</b> · Chandra OCR <span id="backend"></span></div>
+</header>
+<main>
+  <label id="drop">
+    <input type="file" id="file" accept="application/pdf,application/zip,.pdf,.zip" hidden>
+    <strong>Drop a scanned PDF or a ZIP of PDFs here</strong> or click to choose<br>
+    <span class="note">About 30 s per page. You get one ZIP with typed, side-by-side and searchable PDFs, text files and an offline website.</span>
+  </label>
+  <div class="chips" id="jobs"></div>
+  <div id="status"></div>
+  <div id="downloads"></div>
+  <div class="chips" id="docs"></div>
+  <div id="pages"></div>
+  <p class="note">Machine transcription — review against the scan before grading.
+    <span style="color:#b42318;text-decoration:line-through">Struck-out</span> words are kept and marked;
+    <sup style="color:#175cd3">insertions</sup> appear where the writer marked them.</p>
+</main>
+<footer>© Tanmay Kumar Shrivastava · E-HAR transcription</footer>
+<div id="zoom"><img alt="zoomed page"></div>
+<script src="static/config.js"></script>
+<script>
+// API is '' when this page is served by webapp/server.py, or the backend URL on Netlify/Vercel.
+const API = String(window.EHAR_API || '').replace(/\/+$/, '');
+const CROSS = API !== '' && new URL(API, location.href).origin !== location.origin;
+const $ = (id) => document.getElementById(id);
+let current = null, timer = null, manifest = null;
+
+// Same origin: the browser's own password prompt covers every request. Cross origin
+// (Netlify/Vercel front end): ask once and send the password as a Basic-auth header.
+let asking = null;  // concurrent 401s share one password prompt
+async function api(path, options = {}) {
+  for (;;) {
+    const headers = { ...(options.headers || {}) };
+    const password = sessionStorage.getItem('ehar_pw');
+    if (CROSS) headers['X-EHAR-Client'] = '1';
+    if (CROSS && password) headers.Authorization = 'Basic ' + btoa('user:' + unescape(encodeURIComponent(password)));
+    const response = await fetch(API + path, { ...options, headers });
+    if (response.status !== 401 || !CROSS) return response;
+    if (sessionStorage.getItem('ehar_pw') === password) {
+      asking ||= new Promise((resolve) => setTimeout(() => {
+        const entered = prompt(password ? 'Wrong password. Password for the transcription server:' : 'Password for the transcription server:');
+        if (entered !== null) sessionStorage.setItem('ehar_pw', entered);
+        asking = null; resolve(entered !== null);
+      }));
+      if (!(await asking)) return response;
+    }
+  }
+}
+
+// Cross-origin images cannot carry the password header, so load them through api() when needed.
+async function loadImages() {
+  for (const img of document.querySelectorAll('img[data-src]')) {
+    const url = img.dataset.src; img.removeAttribute('data-src');
+    if (!CROSS || !sessionStorage.getItem('ehar_pw')) { img.src = API + url; continue; }
+    const response = await api(url);
+    if (response.ok) img.src = URL.createObjectURL(await response.blob());
+  }
+}
+
+function esc(s) { return String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+// Without EHAR_LIST_JOBS the server lists nothing, so each browser remembers its own jobs.
+const mine = () => JSON.parse(localStorage.getItem('ehar_jobs') || '[]');
+const remember = (job) => localStorage.setItem('ehar_jobs', JSON.stringify([job, ...mine().filter((j) => j !== job)].slice(0, 30)));
+
+async function refreshJobs() {
+  let jobs = await (await api('/api/jobs')).json();
+  if (!jobs.length) {
+    const found = await Promise.all(mine().map(async (job) => {
+      const r = await api(`/api/jobs/${job}`);
+      return r.ok ? { job, ...(await r.json()) } : null;
+    }));
+    jobs = found.filter(Boolean);
+    localStorage.setItem('ehar_jobs', JSON.stringify(jobs.map((j) => j.job)));
+  }
+  $('jobs').innerHTML = jobs.map((j) =>
+    `<span class="chip ${j.job === current ? 'active' : ''} ${j.state === 'error' ? 'err' : ''}" data-job="${esc(j.job)}">${esc(j.name || j.job)} · ${esc(j.state)}</span>`).join('');
+  document.querySelectorAll('#jobs .chip').forEach((el) => el.onclick = () => openJob(el.dataset.job));
+  if (!current && jobs.length) openJob(location.hash.slice(1) || jobs[0].job);
+}
+
+async function upload(file) {
+  if (!file) return;
+  $('status').textContent = `Uploading ${file.name}…`;
+  const body = new FormData(); body.append('file', file);
+  const response = await api('/api/upload', { method: 'POST', body });
+  const data = await response.json();
+  if (!response.ok) { $('status').textContent = 'Error: ' + (data.detail || response.status); return; }
+  openJob(data.job);
+}
+
+async function openJob(job) {
+  current = job; clearTimeout(timer); remember(job); history.replaceState(null, '', '#' + job);
+  $('pages').innerHTML = $('downloads').innerHTML = $('docs').innerHTML = '';
+  await poll();
+  refreshJobs();
+}
+
+async function poll() {
+  const job = current;
+  const response = await api(`/api/jobs/${job}`);
+  if (job !== current) return;
+  if (!response.ok) { $('status').textContent = 'This job no longer exists (results may have expired).'; return; }
+  const s = await response.json();
+  if (s.state === 'done') { render(job, s); return; }
+  if (s.state === 'error') { $('status').textContent = `Failed: ${s.error}`; return; }
+  const where = s.current ? ` — ${esc(s.current)}` : (s.queue_position > 1 ? ` — ${s.queue_position - 1} job(s) ahead` : '');
+  $('status').innerHTML = `<b>${esc(s.name)}</b>: ${esc(s.state)}${where} · page ${s.done}/${s.total || '?'} <progress max="${s.total || 1}" value="${s.done}"></progress>`;
+  timer = setTimeout(poll, 2000);
+}
+
+function render(job, s) {
+  manifest = s.manifest;
+  const docs = manifest.documents, failed = docs.filter((d) => d.error).length;
+  const warned = docs.reduce((n, d) => n + (d.warnings || []).length, 0);
+  $('status').innerHTML = `<b>${esc(s.name)}</b>: ${docs.length - failed} transcribed${failed ? `, <span style="color:#b42318">${failed} failed</span>` : ''}${warned ? `, <span style="color:#b54708">${warned} page warning(s) to check</span>` : ''} · ${manifest.seconds}s · ${esc(manifest.model)}`;
+  $('downloads').innerHTML =
+    `<a class="btn" href="${API}/files/${job}/result.zip" download="${esc(s.name.replace(/\.(zip|pdf)$/i, ''))}_transcripts.zip">Download all (ZIP)</a>` +
+    `<a class="btn" href="${API}/files/${job}/result/index.html" target="_blank">Open static report</a>` +
+    `<a class="btn" href="${API}/files/${job}/result/summary.csv">summary.csv</a>`;
+  $('docs').innerHTML = docs.map((d, i) =>
+    `<span class="chip ${d.error ? 'err' : ''} ${(d.warnings || []).length ? 'warned' : ''}" data-i="${i}">${esc(d.source)}${d.error ? ' · failed' : ''}${(d.warnings || []).length ? ' · ⚠' + d.warnings.length : ''}</span>`).join('');
+  document.querySelectorAll('#docs .chip').forEach((el) => el.onclick = () => showDoc(job, +el.dataset.i));
+  showDoc(job, Math.max(0, docs.findIndex((d) => !d.error)));
+  refreshJobs();
+}
+
+function showDoc(job, index) {
+  const d = manifest.documents[index];
+  document.querySelectorAll('#docs .chip').forEach((el) => el.classList.toggle('active', +el.dataset.i === index));
+  if (!d) return;
+  if (d.error) { $('pages').innerHTML = `<p style="color:#b42318">${esc(d.source)}: ${esc(d.error)}</p>`; return; }
+  const path = `/files/${job}/result/${d.folder}/`, base = API + path, f = d.files;
+  // Chunk HTML is sanitised server-side (transcribe.sanitise): formatting tags only, no attributes.
+  $('pages').innerHTML = `<p class="links"><a href="${base}${encodeURIComponent(f.typed_pdf)}" target="_blank">Typed PDF</a>` +
+    `<a href="${base}${encodeURIComponent(f.side_by_side_pdf)}" target="_blank">Side-by-side PDF</a>` +
+    `<a href="${base}${encodeURIComponent(f.searchable_pdf)}" target="_blank">Searchable PDF</a>` +
+    `<a href="${base}${encodeURIComponent(f.transcript_txt)}" target="_blank">Text</a></p>` +
+    d.pages_detail.map((p) => `
+    <section class="page">
+      <h3>${esc(d.source)} · page ${p.page}</h3>
+      ${(p.warnings || []).map((w) => `<p class="warn">⚠ ${esc(w)}</p>`).join('')}
+      <div><img data-src="${path}${p.image}" alt="scanned page ${p.page}" loading="lazy"></div>
+      <div class="text">${p.chunks.map((c) => c.html).join('')}</div>
+    </section>`).join('');
+  loadImages();
+  document.querySelectorAll('.page img').forEach((img) => img.onclick = () => {
+    $('zoom').querySelector('img').src = img.src; $('zoom').style.display = 'block';
+  });
+}
+
+$('zoom').onclick = () => $('zoom').style.display = 'none';
+$('file').onchange = (e) => upload(e.target.files[0]);
+const drop = $('drop');
+drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+drop.ondragleave = () => drop.classList.remove('over');
+drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); upload(e.dataTransfer.files[0]); };
+api('/api/about').then((r) => r.json()).then((a) => {
+  $('backend').textContent = a.backend === 'vllm' ? '(remote GPU server)' : '(local GPU)';
+});
+refreshJobs();
+</script>
+</body>
+</html>

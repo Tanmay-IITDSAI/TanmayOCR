@@ -1,0 +1,13 @@
+# Netlify hosts only the upload page; transcription runs on the GPU backend (see README).
+# Set the environment variable EHAR_API_URL in Netlify before deploying.
+[build]
+  base = "frontend"
+  command = "node build.mjs"
+  publish = "dist"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "DENY"

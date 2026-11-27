@@ -1,0 +1,15 @@
+# CPU-only image for Render / Railway / Fly.io / Hugging Face CPU Spaces. Chandra runs on a separate
+# GPU vLLM server: set VLLM_API_BASE (e.g. https://<host>/v1), VLLM_API_KEY and VLLM_MODEL_NAME=chandra.
+# Prepared by Tanmay Kumar Shrivastava.
+FROM python:3.10-slim
+ENV PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 EHAR_DATA_DIR=/data/jobs EHAR_CHANDRA_METHOD=vllm PORT=7860
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-dejavu-core wamerican \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY requirements-web.txt .
+RUN pip install -r requirements-web.txt
+COPY common.py renderer.py chandra_wrapper.py transcribe.py config.yaml ./
+COPY webapp ./webapp
+RUN mkdir -p /data && chmod 777 /data
+EXPOSE 7860
+CMD ["sh", "-c", "uvicorn webapp.server:app --host 0.0.0.0 --port ${PORT}"]

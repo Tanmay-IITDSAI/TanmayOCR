@@ -1,0 +1,18 @@
+# Render blueprint: CPU web app that calls a Chandra vLLM GPU server (see README, "Deploying").
+services:
+  - type: web
+    name: ehar-transcription
+    runtime: docker
+    dockerfilePath: ./Dockerfile.web
+    healthCheckPath: /healthz
+    envVars:
+      - key: VLLM_API_BASE
+        sync: false
+      - key: VLLM_API_KEY
+        sync: false
+      - key: VLLM_MODEL_NAME
+        value: chandra
+      - key: EHAR_PASSWORD
+        sync: false
+      - key: EHAR_KEEP_HOURS
+        value: "72"

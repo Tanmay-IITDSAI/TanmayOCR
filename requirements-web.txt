@@ -1,0 +1,13 @@
+# Web app / transcription only, with Chandra on a remote vLLM server (EHAR_CHANDRA_METHOD=vllm).
+# No torch: runs on small CPU hosts. For local-GPU inference use requirements.txt instead.
+chandra-ocr==0.3.0
+pypdfium2>=4.30
+PyMuPDF>=1.24
+pillow>=10.2
+numpy>=1.26
+pydantic>=2.12
+PyYAML>=6
+beautifulsoup4>=4.12
+fastapi>=0.110
+uvicorn[standard]>=0.29
+python-multipart>=0.0.9

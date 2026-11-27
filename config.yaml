@@ -1,0 +1,72 @@
+render:
+  dpi: 300
+router:
+  native_text_chars: 40
+  full_page_image_coverage: 0.80
+  min_text_lines: 5
+  max_line_height_fraction: 0.08
+  max_ink_fraction: 0.22
+  min_line_width_fraction: 0.40
+  min_single_column_fraction: 0.80
+preprocess:
+  adaptive_block_size: 41
+  adaptive_c: 15
+  min_ink_pixels: 6
+  min_word_size: 20
+  line_min_ink_fraction: 0.015
+  line_gap: 5
+  word_gap_height_ratio: 0.35
+  major_height_fraction: 0.35
+  crop_padding: 3
+  max_skew_degrees: 8
+  remove_ruling_lines: true
+  ruling_min_length: 80
+  ruling_segment_length: 40
+  vertical_ruling_min_length: 160
+  ruling_width_fraction: 0.12
+  ruling_height_fraction: 0.80
+  ruling_max_angle_degrees: 4
+  ruling_max_gap: 20
+  ruling_mask_thickness: 7
+chandra:
+  model: datalab-to/chandra-ocr-2
+  method: hf
+  max_output_tokens: 12384
+  text_labels: [text, handwriting, paragraph, list-group, list-item, section-header, heading]
+  excluded_labels: [figure, image, table, page-header, page-footer, signature, crossed-out, strikethrough, blank-page]
+ellmw:
+  checkpoint: checkpoints/ellmw_best.pt
+  device: cuda
+  batch_size: 32
+  input_height: 32
+  input_width: 128
+  drop_symbol_only_segments: true
+llm:
+  enabled: true
+  model: Qwen/Qwen2.5-3B-Instruct
+  local_files_only: true
+  max_new_tokens: 512
+  max_edit_fraction: 0.25
+confidence:
+  review_threshold: 0.75
+  fallback_threshold: 0.75
+  calibration_file: null
+evaluation:
+  word_accuracy_target: 0.80
+  character_accuracy_target: 0.90
+  segmentation_f1_target: 0.90
+  ece_bins: 10
+  segmentation_iou_threshold: 0.50
+training:
+  seed: 42
+  epochs: 30
+  batch_size: 32
+  learning_rate: 0.001
+adaptation:
+  rounds: 2
+  gap_cost: 0.5
+  max_pair_cost: 0.45
+  steps: 600
+  pseudo_per_batch: 32
+  iam_per_batch: 32
+  learning_rate: 0.0003
